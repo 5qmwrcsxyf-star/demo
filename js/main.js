@@ -14,18 +14,28 @@ const progressContainer = document.querySelector('.progress-container');
 const liveLog = document.getElementById('live-log');
 const collisionTrialsEl = document.getElementById('collision-trials');
 const preimageTrialsEl = document.getElementById('preimage-trials');
+const bitButtons = document.querySelectorAll('.bit-btn');
 
 // ========================================
 // Constants
 // ========================================
+const BIT_VALUES = [8, 16, 24];
+
 const PHASES = [
     { type: 'collision', bits: 8, trials: 200 },
     { type: 'collision', bits: 16, trials: 100 },
     { type: 'collision', bits: 24, trials: 30 },
     { type: 'preimage', bits: 8, trials: 200 },
-    { type: 'preimage', bits: 16, trials: 50 },
-    { type: 'preimage', bits: 24, trials: 5 }
+    { type: 'preimage', bits: 16, trials: 30 },
+    { type: 'preimage', bits: 24, trials: 1 }
 ];
+
+// 24bit原像探索はコストが高いため複数 Worker に分散して探索する
+// （コア数-1、最大6並列。メインスレッド用に1コアは残す）
+const PARALLEL_WORKER_COUNT = Math.max(
+    1,
+    Math.min((navigator.hardwareConcurrency || 4) - 1, 6)
+);
 
 // ========================================
 // State Management
@@ -34,6 +44,10 @@ let worker = null;
 let currentPhaseIndex = 0;
 let isRunning = false;
 let isCancelled = false;
+let selectedBits = 'all';
+let activePhases = PHASES;
+let parallelWorkers = [];
+let currentParallelResolve = null;
 let results = {
     collision: { 8: [], 16: [], 24: [] },
     preimage: { 8: [], 16: [], 24: [] }
@@ -107,7 +121,7 @@ function handleProgress(msg) {
     progressContainer.setAttribute('aria-valuenow', progressPercent);
     
     // Update label
-    const phase = PHASES[currentPhaseIndex];
+    const phase = activePhases[currentPhaseIndex];
     progressLabel.textContent = `${experimentType} ${phase.bits}bit: ${hashesComputed.toLocaleString()} / ${hashesExpected.toLocaleString()}`;
     
     // Change progress bar color based on experiment type
@@ -119,19 +133,18 @@ function handleProgress(msg) {
 }
 
 function handleExperimentDone(msg) {
-    const phase = PHASES[currentPhaseIndex];
-    addLogEntry({ 
-        type: 'phaseComplete', 
-        experimentType: msg.experimentType, 
-        bits: msg.bits 
+    addLogEntry({
+        type: 'phaseComplete',
+        experimentType: msg.experimentType,
+        bits: msg.bits
     });
 
     // Move to next phase
     currentPhaseIndex++;
-    
-    if (currentPhaseIndex < PHASES.length) {
+
+    if (currentPhaseIndex < activePhases.length) {
         // Run next phase
-        const nextPhase = PHASES[currentPhaseIndex];
+        const nextPhase = activePhases[currentPhaseIndex];
         runPhase(nextPhase);
     } else {
         // All phases complete
@@ -150,7 +163,13 @@ function handleCancelled(msg) {
 }
 
 function handleError(msg) {
-    addLogEntry({ type: 'error', message: msg.message });
+    let message = msg.message;
+    if (!message) {
+        message = location.protocol === 'file:'
+            ? 'Web Worker を読み込めませんでした。file:// では動作しません。「python3 -m http.server」等でローカルサーバー経由で開いてください。'
+            : 'Web Worker で不明なエラーが発生しました。';
+    }
+    addLogEntry({ type: 'error', message });
     endExperiment();
 }
 
@@ -159,10 +178,16 @@ function handleError(msg) {
 // ========================================
 function runPhase(phase) {
     const { type, bits, trials } = phase;
-    
+
     // Update progress label
     progressLabel.textContent = `${type} ${bits}bit: 実行中...`;
-    
+
+    // 24bit原像探索は試行コストが高いため複数 Worker に分散して実行する
+    if (type === 'preimage' && bits === 24) {
+        runParallelPreimagePhase(phase);
+        return;
+    }
+
     // Send run command to worker
     worker.postMessage({
         command: 'run',
@@ -172,6 +197,83 @@ function runPhase(phase) {
     });
 }
 
+/**
+ * 24bit原像探索を PARALLEL_WORKER_COUNT 個の Worker に分散して実行する。
+ * 全 Worker が同じ target を共有し、いずれかが一致した時点で全体を打ち切る。
+ * 通常の単一 Worker 経路と同じイベント（trialResult / done / cancelled）を
+ * 発火させることで、以降のログ・グラフ更新処理をそのまま再利用する。
+ */
+function runParallelPreimageTrial(bits) {
+    return new Promise(resolve => {
+        const globalCap = (1 << bits) * 2;
+        const target = Math.floor(Math.random() * (1 << bits));
+        const workerCount = PARALLEL_WORKER_COUNT;
+        const perWorkerCap = Math.ceil(globalCap / workerCount);
+        const counts = new Array(workerCount).fill(0);
+        let doneCount = 0;
+        let settled = false;
+
+        currentParallelResolve = resolve;
+        parallelWorkers = [];
+
+        function reportProgress() {
+            const total = counts.reduce((sum, c) => sum + c, 0);
+            handleProgress({
+                hashesComputed: total,
+                hashesExpected: globalCap,
+                experimentType: 'preimage'
+            });
+        }
+
+        function finish() {
+            if (settled) return;
+            settled = true;
+            currentParallelResolve = null;
+            parallelWorkers.forEach(w => w.terminate());
+            parallelWorkers = [];
+            const total = counts.reduce((sum, c) => sum + c, 0);
+            resolve(Math.min(total, globalCap));
+        }
+
+        for (let i = 0; i < workerCount; i++) {
+            const w = new Worker(new URL('worker.js', import.meta.url));
+            parallelWorkers.push(w);
+            w.onmessage = (e) => {
+                const msg = e.data;
+                if (msg.type === 'parallelProgress') {
+                    counts[i] = msg.count;
+                    reportProgress();
+                } else if (msg.type === 'parallelDone') {
+                    counts[i] = msg.count;
+                    if (msg.found) {
+                        finish();
+                    } else {
+                        doneCount++;
+                        if (doneCount === workerCount) {
+                            finish();
+                        }
+                    }
+                }
+            };
+            w.postMessage({ command: 'preimageParallel', bits, target, maxAttempts: perWorkerCap });
+        }
+    });
+}
+
+async function runParallelPreimagePhase(phase) {
+    const { bits, trials } = phase;
+    for (let i = 0; i < trials; i++) {
+        if (!isRunning) return;
+        const count = await runParallelPreimageTrial(bits);
+        if (!isRunning || count === -1) {
+            handleCancelled({ experimentType: 'preimage', bits, completedTrials: i });
+            return;
+        }
+        handleTrialResult({ type: 'trialResult', experimentType: 'preimage', bits, trialIndex: i, totalTrials: trials, count });
+    }
+    handleExperimentDone({ experimentType: 'preimage', bits });
+}
+
 function startExperiment() {
     if (isRunning) return;
 
@@ -179,6 +281,9 @@ function startExperiment() {
     isRunning = true;
     isCancelled = false;
     currentPhaseIndex = 0;
+    activePhases = selectedBits === 'all'
+        ? PHASES
+        : PHASES.filter(phase => phase.bits === selectedBits);
     results = {
         collision: { 8: [], 16: [], 24: [] },
         preimage: { 8: [], 16: [], 24: [] }
@@ -201,7 +306,7 @@ function startExperiment() {
     initWorker();
 
     // Start first phase
-    runPhase(PHASES[0]);
+    runPhase(activePhases[0]);
 }
 
 function cancelExperiment() {
@@ -209,12 +314,21 @@ function cancelExperiment() {
 
     isCancelled = true;
     isRunning = false;
-    
+
     // Send cancel to worker
     if (worker) {
         worker.postMessage({ command: 'cancel' });
     }
-    
+
+    // Tear down any active parallel preimage search
+    parallelWorkers.forEach(w => w.terminate());
+    parallelWorkers = [];
+    if (currentParallelResolve) {
+        const resolve = currentParallelResolve;
+        currentParallelResolve = null;
+        resolve(-1);
+    }
+
     // Update button states
     btnStart.disabled = false;
     btnCancel.disabled = true;
@@ -289,24 +403,104 @@ function clearLiveLog() {
 }
 
 // ========================================
-// Chart.js Stub (to be implemented in Step 4)
+// Chart
 // ========================================
 let chart = null;
 
+function collisionTheory(bits) {
+    return 1.25 * Math.pow(2, bits / 2);
+}
+
+function preimageTheory(bits) {
+    return Math.pow(2, bits);
+}
+
+function average(arr) {
+    if (!arr.length) return null;
+    return arr.reduce((sum, v) => sum + v, 0) / arr.length;
+}
+
 function initChart() {
-    // Stub: Chart initialization will be implemented in Step 4
     const ctx = document.getElementById('result-chart');
-    if (ctx) {
-        // Placeholder for Chart.js implementation
-        // chart = new Chart(ctx, { ... });
-    }
+    if (!ctx || typeof Chart === 'undefined') return;
+
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: BIT_VALUES.map(String),
+            datasets: [
+                {
+                    label: '衝突・実測',
+                    data: BIT_VALUES.map(() => null),
+                    borderColor: '#3b82f6',
+                    backgroundColor: '#3b82f6',
+                    pointRadius: 5,
+                    showLine: true,
+                    spanGaps: true
+                },
+                {
+                    label: '衝突・理論値',
+                    data: BIT_VALUES.map(collisionTheory),
+                    borderColor: '#3b82f6',
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    fill: false
+                },
+                {
+                    label: '原像・実測',
+                    data: BIT_VALUES.map(() => null),
+                    borderColor: '#ef4444',
+                    backgroundColor: '#ef4444',
+                    pointRadius: 5,
+                    showLine: true,
+                    spanGaps: true
+                },
+                {
+                    label: '原像・理論値',
+                    data: BIT_VALUES.map(preimageTheory),
+                    borderColor: '#ef4444',
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    type: 'logarithmic',
+                    title: { display: true, text: '試行回数' }
+                },
+                x: {
+                    title: { display: true, text: 'ビット長' }
+                }
+            }
+        }
+    });
 }
 
 function updateChart() {
-    // Stub: Chart update will be implemented in Step 4
-    // if (chart) {
-    //     chart.update();
-    // }
+    if (!chart) return;
+
+    chart.data.datasets[0].data = BIT_VALUES.map(bits => average(results.collision[bits]));
+    chart.data.datasets[2].data = BIT_VALUES.map(bits => average(results.preimage[bits]));
+    chart.update();
+}
+
+// ========================================
+// Bit Selector
+// ========================================
+function selectBits(bits) {
+    if (isRunning) return;
+
+    selectedBits = bits;
+
+    bitButtons.forEach(btn => {
+        const btnBits = btn.dataset.bits === 'all' ? 'all' : Number(btn.dataset.bits);
+        btn.setAttribute('aria-pressed', String(btnBits === bits));
+    });
 }
 
 // ========================================
@@ -315,6 +509,13 @@ function updateChart() {
 function setupEventListeners() {
     btnStart.addEventListener('click', startExperiment);
     btnCancel.addEventListener('click', cancelExperiment);
+
+    bitButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const bits = btn.dataset.bits === 'all' ? 'all' : Number(btn.dataset.bits);
+            selectBits(bits);
+        });
+    });
 }
 
 // ========================================
