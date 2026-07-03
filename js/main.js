@@ -48,7 +48,7 @@ function initWorker() {
         worker.terminate();
     }
     // Use import.meta.url to resolve worker path for GitHub Pages subpaths
-    const workerUrl = new URL('js/worker.js', import.meta.url);
+    const workerUrl = new URL('worker.js', import.meta.url);
     worker = new Worker(workerUrl);
     setupWorkerMessageHandler();
 }
