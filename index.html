@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SHA-256 ハッシュの衝突・原像探索を実測して理論値と比較するインタラクティブ実験。ハッシュ関数の安全性を体験しよう。">
+    <title>Hash Collision Lab</title>
+    
+    <!-- OGP / Social Meta Tags -->
+    <meta property="og:title" content="Hash Collision Lab">
+    <meta property="og:description" content="SHA-256 ハッシュの衝突・原像探索を実測して理論値と比較するインタラクティブ実験。">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://username.github.io/hash-collision-lab/">
+    <meta property="og:image" content="https://username.github.io/hash-collision-lab/og-image.png">
+    
+    <!-- Theme Color -->
+    <meta name="theme-color" content="#0f1117">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Hash Collision Lab</h1>
+        <p>SHA-256 の出力を切り詰めたハッシュで、衝突と原像を実測して理論値と比較します</p>
+    </header>
+
+    <main>
+        <section id="background">
+            <div class="content-wrapper">
+                <h2>同じ出力を「2つ探す」のと「1つ狙い撃つ」のでは、難しさが桁違いに違う</h2>
+                <p>
+                    ハッシュ関数には大きく分けて 2 つの攻撃シナリオがある。
+                </p>
+                <p>
+                    1 つめは<strong>衝突探索</strong>（Collision Search）。
+                    異なる 2 つの入力 <code>m<sub>1</sub> ≠ m<sub>2</sub></code> で <code>H(m<sub>1</sub>) = H(m<sub>2</sub>)</code> となる組を見つける問題である。
+                    攻撃者は入力を自由に選べるため、「誕生日のパラドックス」と同じ構造になる。
+                    n ビットのハッシュに対して、期待試行回数はおよそ <strong>2<sup>(n/2)</sup></strong> である。
+                </p>
+                <p>
+                    2 つめは<strong>原像探索</strong>（Preimage Search）。
+                    目標のハッシュ値 <code>y</code> が与えられたとき、<code>H(m) = y</code> となる入力 <code>m</code> を見つける問題である。
+                    こちらは特定の値を狙い撃つ必要があり、単純な総当たりでは <strong>2<sup>n</sup></strong> 回の試行が必要になる。
+                </p>
+                <p>
+                    両者の差は劇的だ。たとえば n = 24 ビットの場合、
+                    衝突は約 5,000 回で見つかるが、原像には約 1,680 万回かかる。
+                    この差は n が大きくなるほど指数的に広がる。
+                </p>
+                <p>
+                    この実験では、SHA-256 の出力を 8 / 16 / 24 ビットに切り詰めた短いハッシュを使い、
+                    両方の探索を実際に走らせて試行回数を計測する。
+                </p>
+            </div>
+        </section>
+
+        <section id="experiment" class="card" aria-labelledby="experiment-heading">
+            <h2 id="experiment-heading">実験パネル</h2>
+            
+            <div class="bit-selector" role="group" aria-label="ビット長選択">
+                <button class="bit-btn" data-bits="8" aria-pressed="false" aria-label="8ビット">8</button>
+                <button class="bit-btn" data-bits="16" aria-pressed="false" aria-label="16ビット">16</button>
+                <button class="bit-btn" data-bits="24" aria-pressed="false" aria-label="24ビット">24</button>
+                <button class="bit-btn" data-bits="all" aria-pressed="true" aria-label="すべてのビット長">すべて</button>
+            </div>
+
+            <div class="info-cards">
+                <div class="info-card">
+                    <h3>衝突探索</h3>
+                    <p class="description">ランダムな入力を作り続けて、既に出た値と同じ値が出るまでの回数</p>
+                    <div class="card-stats">
+                        <span class="label">繰り返し:</span>
+                        <span class="value" id="collision-trials">200</span>
+                    </div>
+                    <div class="card-stats">
+                        <span class="label">理論値:</span>
+                        <span class="value"><code>2^(n/2)</code></span>
+                    </div>
+                </div>
+
+                <div class="info-card">
+                    <h3>原像探索</h3>
+                    <p class="description">先に目標値を1つ決めて、それに一致する入力が出るまでの回数</p>
+                    <div class="card-stats">
+                        <span class="label">繰り返し:</span>
+                        <span class="value" id="preimage-trials">200</span>
+                    </div>
+                    <div class="card-stats">
+                        <span class="label">理論値:</span>
+                        <span class="value"><code>2^n</code></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="experiment-controls" role="group" aria-label="実験制御">
+                <button id="btn-start" class="btn-primary" aria-label="実験を開始">
+                    <span aria-hidden="true">▶</span> 実験開始
+                </button>
+                <button id="btn-cancel" class="btn-warning" disabled aria-label="実験を中止">
+                    <span aria-hidden="true">■</span> 中止
+                </button>
+            </div>
+
+            <div class="progress-container" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="実験進捗">
+                <div class="progress-bar" style="width: 0%;" id="progress-bar" aria-hidden="true"></div>
+                <span class="progress-label" id="progress-label">待機中</span>
+            </div>
+
+            <div id="live-log" class="live-log" aria-live="polite" aria-atomic="true" aria-label="実験ログ">
+                <div class="log-placeholder">実験を開始すると、ここにはライブログが表示されます</div>
+            </div>
+        </section>
+
+        <section id="chart" class="card" aria-labelledby="chart-heading">
+            <h2 id="chart-heading">結果グラフ</h2>
+            <p>横軸 = ビット長、縦軸 = 試行回数（対数軸）</p>
+            <div class="chart-container" role="img" aria-label="衝突と原像の試行回数を比較する対数グラフ">
+                <canvas id="result-chart" aria-label="実験結果グラフ"></canvas>
+            </div>
+            <div class="insight-box">
+                <strong>読み取りのポイント：</strong> 対数軸で直線 1 マスは 10 倍の差を表す。
+                衝突線（青）と原像線（赤）の間隔が、ビット長が増えるほど広がっている。
+            </div>
+        </section>
+
+        <section id="discussion" class="card" aria-labelledby="discussion-heading">
+            <h2 id="discussion-heading">2 つの安全性レベルと、ハッシュ長の設計原理</h2>
+            <div class="content-wrapper">
+                <h3>実測と理論の一致</h3>
+                <p>
+                    グラフ上で青い点（衝突・実測）と青い破線（衝突・理論）がほぼ重なり、
+                    赤い点（原像・実測）と赤い破線（原像・理論）もほぼ重なることが確認できる。
+                    これは、短く切り詰めたハッシュが「理想的なランダム関数」として振る舞っており、
+                    確率論の予測どおりの結果が得られていることを意味する。
+                </p>
+
+                <h3>衝突が常に弱い理由</h3>
+                <p>
+                    対数軸上で見ると、衝突の線は常に原像の線より下にある。
+                    n が同じなら、衝突を見つけるほうが圧倒的に少ない試行で済む。
+                </p>
+                <p>
+                    直感的な理由は次のとおり。
+                    衝突探索では新しい入力を 1 つ試すたびに、それまでに蓄積した<strong>すべての過去の値</strong>との
+                    比較が起こる。試行回数が増えるほど「当たり」の確率が加速度的に上がる。
+                    一方、原像探索では毎回つねに同じ 1 つの目標だけが「当たり」なので、
+                    確率は一定のままだ。
+                </p>
+
+                <h3>なぜ SHA-256 は 256 ビットなのか</h3>
+                <p>
+                    実用上、ハッシュ関数で最も脅威になるのは衝突攻撃である。
+                    デジタル署名の偽造や証明書の置き換えなど、現実の攻撃シナリオの多くが
+                    衝突を利用する。
+                </p>
+                <p>
+                    n ビットのハッシュの衝突耐性は 2<sup>(n/2)</sup> にすぎない。
+                    もし 128 ビット相当の衝突耐性（= 現代の基準で十分な安全性）を確保したければ、
+                    <strong>n = 256 ビット</strong>のハッシュが必要になる。
+                    SHA-256 の「256」は、まさにこの要件から導かれた数字である。
+                </p>
+
+                <h3>第 8 回講義「ハッシュ関数」との接続</h3>
+                <p>
+                    第 8 回で学んだハッシュ関数の 3 つの性質——
+                    原像計算困難性、第二原像計算困難性、衝突困難性——のうち、
+                    この実験は<strong>原像計算困難性</strong>と<strong>衝突困難性</strong>を直接測定した。
+                    理論が示す「衝突のほうが弱い」という階層構造を、
+                    実データで確認できたことになる。
+                </p>
+
+                <div class="insight-box">
+                    <strong>核心：</strong> n ビットのハッシュの衝突耐性は 2<sup>(n/2)</sup> にすぎない。
+                    128 ビットの衝突耐性には 256 ビットのハッシュ（= SHA-256）が必要であり、
+                    これが SHA-256 の名前の由来である。
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>実験環境：ブラウザ内 JavaScript（Web Worker）</p>
+        <p>ハッシュ関数：SHA-256（FIPS 180-4）を n ビットに切り詰めて使用 | 可視化：Chart.js 4.x</p>
+    </footer>
+
+    <script type="module" src="js/main.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</body>
+</html>
