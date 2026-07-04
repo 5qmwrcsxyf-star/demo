@@ -430,7 +430,7 @@ function initChart() {
             labels: BIT_VALUES.map(String),
             datasets: [
                 {
-                    label: '衝突・実測',
+                    label: '誕生日攻撃・実測',
                     data: BIT_VALUES.map(() => null),
                     borderColor: '#3b82f6',
                     backgroundColor: '#3b82f6',
@@ -439,7 +439,7 @@ function initChart() {
                     spanGaps: true
                 },
                 {
-                    label: '衝突・理論値',
+                    label: '誕生日攻撃・理論',
                     data: BIT_VALUES.map(collisionTheory),
                     borderColor: '#3b82f6',
                     borderDash: [6, 4],
@@ -447,7 +447,7 @@ function initChart() {
                     fill: false
                 },
                 {
-                    label: '原像・実測',
+                    label: '原像攻撃・実測',
                     data: BIT_VALUES.map(() => null),
                     borderColor: '#ef4444',
                     backgroundColor: '#ef4444',
@@ -456,7 +456,7 @@ function initChart() {
                     spanGaps: true
                 },
                 {
-                    label: '原像・理論値',
+                    label: '原像攻撃・理論',
                     data: BIT_VALUES.map(preimageTheory),
                     borderColor: '#ef4444',
                     borderDash: [6, 4],

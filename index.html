@@ -3,16 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="SHA-256 ハッシュの衝突・原像探索を実測して理論値と比較するインタラクティブ実験。ハッシュ関数の安全性を体験しよう。">
+    <meta name="description" content="SHA-256 に対する誕生日攻撃と原像攻撃をブラウザ上で実測し、攻撃の種類によって計算量がどれだけ変わるかを体感するデモ">
     <title>Hash Collision Lab</title>
-    
+
     <!-- OGP / Social Meta Tags -->
     <meta property="og:title" content="Hash Collision Lab">
-    <meta property="og:description" content="SHA-256 ハッシュの衝突・原像探索を実測して理論値と比較するインタラクティブ実験。">
+    <meta property="og:description" content="SHA-256 に対する誕生日攻撃と原像攻撃をブラウザ上で実測し、攻撃の種類によって計算量がどれだけ変わるかを体感するデモ">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://username.github.io/hash-collision-lab/">
-    <meta property="og:image" content="https://username.github.io/hash-collision-lab/og-image.png">
-    
+    <meta property="og:url" content="https://5qmwrcsxyf-star.github.io/demo/">
+
     <!-- Theme Color -->
     <meta name="theme-color" content="#0f1117">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,35 +22,31 @@
 <body>
     <header>
         <h1>Hash Collision Lab</h1>
-        <p>SHA-256 の出力を切り詰めたハッシュで、衝突と原像を実測して理論値と比較します</p>
+        <p>ハッシュ関数は、入力から固定長の値を計算するのは一瞬でも、その値から元の入力を逆算するのは極めて難しい、という非対称性を持つ。このデモでは、その「逆向きの難しさ」が攻撃の種類によってどれだけ変わるかを、実際に手元のブラウザで総当たりを走らせて体感する。</p>
+        <p>同じハッシュ関数に対しても、「出力が偶然一致する入力の組を見つける」のと「特定の出力を狙って入力を探し当てる」のとでは、必要な計算量が桁違いに異なる。この違いが、ハッシュ関数の安全性を考えるうえで最も重要な性質につながっている。</p>
     </header>
 
     <main>
         <section id="background">
             <div class="content-wrapper">
-                <h2>同じ出力を「2つ探す」のと「1つ狙い撃つ」のでは、難しさが桁違いに違う</h2>
+                <h2>2 種類の攻撃</h2>
                 <p>
-                    ハッシュ関数には大きく分けて 2 つの攻撃シナリオがある。
+                    ハッシュ関数に対する総当たり攻撃には、代表的なものが 2 種類ある。
                 </p>
                 <p>
-                    1 つめは<strong>衝突探索</strong>（Collision Search）。
-                    異なる 2 つの入力 <code>m<sub>1</sub> ≠ m<sub>2</sub></code> で <code>H(m<sub>1</sub>) = H(m<sub>2</sub>)</code> となる組を見つける問題である。
-                    攻撃者は入力を自由に選べるため、「誕生日のパラドックス」と同じ構造になる。
-                    n ビットのハッシュに対して、期待試行回数はおよそ <strong>2<sup>(n/2)</sup></strong> である。
+                    <strong>誕生日攻撃</strong>（birthday attack）は、出力が一致する 2 つの入力の組を見つける攻撃である。
+                    特定の値を狙う必要はなく、「どれでもいいから 2 つの入力が同じ出力になればよい」。
+                    教室に何人いれば誕生日が同じ 2 人が現れるか、という「誕生日のパラドックス」と同じ理屈で、
+                    直感よりずっと少ない試行回数で成功してしまう。
                 </p>
                 <p>
-                    2 つめは<strong>原像探索</strong>（Preimage Search）。
-                    目標のハッシュ値 <code>y</code> が与えられたとき、<code>H(m) = y</code> となる入力 <code>m</code> を見つける問題である。
-                    こちらは特定の値を狙い撃つ必要があり、単純な総当たりでは <strong>2<sup>n</sup></strong> 回の試行が必要になる。
+                    <strong>原像攻撃</strong>（preimage attack）は、あらかじめ決めた 1 つの出力値に対して、
+                    それを生む入力を見つける攻撃である。狙いが 1 点に固定されているぶん、当たりを引く確率はごく小さく、
+                    成功までに必要な試行回数は誕生日攻撃よりはるかに多い。
                 </p>
                 <p>
-                    両者の差は劇的だ。たとえば n = 24 ビットの場合、
-                    衝突は約 5,000 回で見つかるが、原像には約 1,680 万回かかる。
-                    この差は n が大きくなるほど指数的に広がる。
-                </p>
-                <p>
-                    この実験では、SHA-256 の出力を 8 / 16 / 24 ビットに切り詰めた短いハッシュを使い、
-                    両方の探索を実際に走らせて試行回数を計測する。
+                    n ビットの出力を持つ理想的なハッシュ関数では、誕生日攻撃に必要な試行回数はおよそ <strong>2<sup>(n/2)</sup></strong>、
+                    原像攻撃ではおよそ <strong>2<sup>n</sup></strong> になる。この指数部分の差が、下の実験で目に見える形で現れる。
                 </p>
             </div>
         </section>
@@ -59,7 +54,7 @@
         <section id="experiment" class="card" aria-labelledby="experiment-heading">
             <h2 id="experiment-heading">実験パネル</h2>
             
-            <div class="bit-selector" role="group" aria-label="ビット長選択">
+            <div class="bit-selector" role="group" aria-label="ハッシュの出力長（ビット）">
                 <button class="bit-btn" data-bits="8" aria-pressed="false" aria-label="8ビット">8</button>
                 <button class="bit-btn" data-bits="16" aria-pressed="false" aria-label="16ビット">16</button>
                 <button class="bit-btn" data-bits="24" aria-pressed="false" aria-label="24ビット">24</button>
@@ -68,8 +63,8 @@
 
             <div class="info-cards">
                 <div class="info-card">
-                    <h3>衝突探索</h3>
-                    <p class="description">ランダムな入力を作り続けて、既に出た値と同じ値が出るまでの回数</p>
+                    <h3>誕生日攻撃</h3>
+                    <p class="description">ランダムな入力を次々に生成し、過去に出た出力と一致するものが現れるまでの試行回数を数える。</p>
                     <div class="card-stats">
                         <span class="label">繰り返し:</span>
                         <span class="value" id="collision-trials">200</span>
@@ -81,8 +76,8 @@
                 </div>
 
                 <div class="info-card">
-                    <h3>原像探索</h3>
-                    <p class="description">先に目標値を1つ決めて、それに一致する入力が出るまでの回数</p>
+                    <h3>原像攻撃</h3>
+                    <p class="description">目標とする出力値を先に 1 つ固定し、それに一致する入力が見つかるまでの試行回数を数える。</p>
                     <div class="card-stats">
                         <span class="label">繰り返し:</span>
                         <span class="value" id="preimage-trials">200</span>
@@ -114,67 +109,50 @@
         </section>
 
         <section id="chart" class="card" aria-labelledby="chart-heading">
-            <h2 id="chart-heading">結果グラフ</h2>
-            <p>横軸 = ビット長、縦軸 = 試行回数（対数軸）</p>
+            <h2 id="chart-heading">実測と理論の比較</h2>
+            <p>出力長を変えながら 2 種類の攻撃を実際に走らせ、成功までの試行回数を記録した。点が実測値、破線が理論値（誕生日攻撃 2<sup>(n/2)</sup>、原像攻撃 2<sup>n</sup>）である。</p>
             <div class="chart-container" role="img" aria-label="衝突と原像の試行回数を比較する対数グラフ">
                 <canvas id="result-chart" aria-label="実験結果グラフ"></canvas>
             </div>
             <div class="insight-box">
-                <strong>読み取りのポイント：</strong> 対数軸で直線 1 マスは 10 倍の差を表す。
-                衝突線（青）と原像線（赤）の間隔が、ビット長が増えるほど広がっている。
+                実測値は理論値の破線にほぼ沿って伸びる。縦軸を見ると、同じ出力長でも原像攻撃の試行回数が誕生日攻撃を大きく上回っており、出力長が増えるほどその差は急速に開く。
             </div>
         </section>
 
         <section id="discussion" class="card" aria-labelledby="discussion-heading">
-            <h2 id="discussion-heading">2 つの安全性レベルと、ハッシュ長の設計原理</h2>
+            <h2 id="discussion-heading">なぜ誕生日攻撃のほうが速いのか</h2>
             <div class="content-wrapper">
-                <h3>実測と理論の一致</h3>
                 <p>
-                    グラフ上で青い点（衝突・実測）と青い破線（衝突・理論）がほぼ重なり、
-                    赤い点（原像・実測）と赤い破線（原像・理論）もほぼ重なることが確認できる。
-                    これは、短く切り詰めたハッシュが「理想的なランダム関数」として振る舞っており、
-                    確率論の予測どおりの結果が得られていることを意味する。
+                    誕生日攻撃では、新しい入力を 1 つ試すたびに、それまでに出た<strong>すべての出力</strong>と照合できる。
+                    試行を重ねるほど「比較できる相手」が増えていくため、当たりに到達する確率が加速度的に高まる。
+                </p>
+                <p>
+                    一方、原像攻撃で狙う当たりは常に 1 つだけである。何回試そうと、各試行で当たる確率は変わらない。
+                    この「蓄積が効くかどうか」の違いが、2<sup>(n/2)</sup> と 2<sup>n</sup> という計算量の差を生んでいる。
                 </p>
 
-                <h3>衝突が常に弱い理由</h3>
+                <h3>出力長はなぜ 256 ビットなのか</h3>
                 <p>
-                    対数軸上で見ると、衝突の線は常に原像の線より下にある。
-                    n が同じなら、衝突を見つけるほうが圧倒的に少ない試行で済む。
+                    実運用でまず問題になるのは、より少ない計算量で成功してしまう誕生日攻撃のほうである。
+                    n ビットのハッシュ関数の衝突耐性は 2<sup>(n/2)</sup> にとどまるため、
+                    128 ビット相当の安全性を確保するには出力長を 256 ビットにする必要がある。
                 </p>
                 <p>
-                    直感的な理由は次のとおり。
-                    衝突探索では新しい入力を 1 つ試すたびに、それまでに蓄積した<strong>すべての過去の値</strong>との
-                    比較が起こる。試行回数が増えるほど「当たり」の確率が加速度的に上がる。
-                    一方、原像探索では毎回つねに同じ 1 つの目標だけが「当たり」なので、
-                    確率は一定のままだ。
-                </p>
-
-                <h3>なぜ SHA-256 は 256 ビットなのか</h3>
-                <p>
-                    実用上、ハッシュ関数で最も脅威になるのは衝突攻撃である。
-                    デジタル署名の偽造や証明書の置き換えなど、現実の攻撃シナリオの多くが
-                    衝突を利用する。
-                </p>
-                <p>
-                    n ビットのハッシュの衝突耐性は 2<sup>(n/2)</sup> にすぎない。
-                    もし 128 ビット相当の衝突耐性（= 現代の基準で十分な安全性）を確保したければ、
-                    <strong>n = 256 ビット</strong>のハッシュが必要になる。
-                    SHA-256 の「256」は、まさにこの要件から導かれた数字である。
+                    ここで注意したいのは、「256 ビットのハッシュ＝256 ビットの安全性」ではない点である。
+                    出力長 256 ビットの SHA-256 は、衝突攻撃に対しては約 128 ビットの耐性（誕生日限界）、
+                    原像攻撃に対しては約 256 ビットの耐性を持つ。
+                    同じ関数でも、攻撃の種類によって実効的な安全性が 2 倍違うことになる。
                 </p>
 
-                <h3>第 8 回講義「ハッシュ関数」との接続</h3>
+                <h3>まとめ</h3>
                 <p>
-                    第 8 回で学んだハッシュ関数の 3 つの性質——
-                    原像計算困難性、第二原像計算困難性、衝突困難性——のうち、
-                    この実験は<strong>原像計算困難性</strong>と<strong>衝突困難性</strong>を直接測定した。
-                    理論が示す「衝突のほうが弱い」という階層構造を、
-                    実データで確認できたことになる。
+                    ハッシュ関数に求められる安全性の性質として、原像耐性・第二原像耐性・衝突耐性の 3 つが知られている。
+                    このデモでは、原像攻撃と誕生日攻撃を実際に走らせることで、
+                    原像耐性と衝突耐性がどれだけ違う強さを持つかを試行回数として観察した。
                 </p>
-
                 <div class="insight-box">
-                    <strong>核心：</strong> n ビットのハッシュの衝突耐性は 2<sup>(n/2)</sup> にすぎない。
-                    128 ビットの衝突耐性には 256 ビットのハッシュ（= SHA-256）が必要であり、
-                    これが SHA-256 の名前の由来である。
+                    同じハッシュ関数でも、攻撃の狙い方によって破るための計算量は桁違いに変わる。
+                    衝突のほうが常に破りやすいという事実が、ハッシュ長を決める際の出発点になっている。
                 </div>
             </div>
         </section>
